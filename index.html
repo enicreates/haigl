@@ -6,7 +6,7 @@
   <title>Bunnyhub | Home</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link href="https://fonts.googleapis.com/css2?family=Pacifico&family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://unpkg.com/lucide@0.468.0"></script>
   <style>
     .font-script { font-family: 'Pacifico', cursive; }
     .font-body { font-family: 'Inter', sans-serif; }
@@ -158,8 +158,8 @@
         <button id="app-home-btn" class="font-script text-2xl text-purple-900 hover:opacity-80 transition">Bunnyhub</button>
         <div class="flex items-center gap-3">
           <div class="flex items-center gap-2">
-            <span id="user-name" class="text-sm font-medium">Olivia &star;</span>
-            <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Olivia" alt="Profile" class="w-9 h-9 rounded-full object-cover bg-purple-100">
+            <span id="user-name" class="text-sm font-medium"></span>
+            <img data-avatar src="https://api.dicebear.com/7.x/avataaars/svg?seed=user" alt="Profile" class="w-9 h-9 rounded-full object-cover bg-purple-100">
           </div>
           <button id="app-logout-btn" class="text-xs text-gray-400 hover:text-red-500 transition">Logout</button>
         </div>
@@ -171,17 +171,10 @@
       <div id="create-post-card" class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden fade-in mb-6">
         <!-- User Info -->
         <div class="p-4 flex items-center gap-3 border-b border-gray-50">
-          <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Olivia" alt="Profile" class="w-10 h-10 rounded-full object-cover bg-purple-100">
+          <img data-avatar src="https://api.dicebear.com/7.x/avataaars/svg?seed=user" alt="Profile" class="w-10 h-10 rounded-full object-cover bg-purple-100">
           <div>
-            <p class="font-semibold text-sm">Olivia &star; <span class="text-gray-400 font-normal">@oliviastormxx</span></p>
+            <p class="font-semibold text-sm"><span id="post-name"></span> <span id="post-username" class="text-gray-400 font-normal"></span></p>
           </div>
-        </div>
-
-        <!-- Text Input -->
-        <div class="p-4">
-          <textarea id="post-text" placeholder="What&rsquo;s happening?" 
-            class="w-full text-lg resize-none outline-none placeholder-gray-400 px-4 py-3 rounded-xl border border-gray-200 focus:border-purple-500 focus:ring-2 focus:ring-purple-100 transition" 
-            rows="2"></textarea>
         </div>
 
         <!-- Destination -->
@@ -269,12 +262,12 @@
             <div>
               <div class="flex justify-between mb-1">
                 <label class="text-sm font-medium text-gray-700">Headline</label>
-                <span id="headline-count" class="text-xs text-gray-400">45</span>
+                <span id="headline-count" class="text-xs text-gray-400">29</span>
               </div>
-              <input id="headline" type="text" value="" maxlength="45" class="w-full px-4 py-3 rounded-xl border border-gray-200 text-sm outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-100 transition">
+              <input id="headline" type="text" value="Watch full video" maxlength="45" class="w-full px-4 py-3 rounded-xl border border-gray-200 text-sm outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-100 transition">
             </div>
             <div>
-              <label class="text-sm font-medium text-gray-700 mb-1 block">Website URL</label>
+              <label class="text-sm font-medium text-gray-700 mb-1 block">Ad URL</label>
               <input id="website-url" type="url" value="" placeholder="https://yourwebsite.com" class="w-full px-4 py-3 rounded-xl border border-gray-200 text-sm outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-100 transition">
             </div>
           </div>
@@ -312,7 +305,7 @@
           <i data-lucide="check-circle" class="w-8 h-8 text-green-600"></i>
         </div>
         <h2 class="text-2xl font-bold mb-2">Your link is ready!</h2>
-        <p class="text-gray-500 text-sm mb-6">Paste this on Twitter/X to see the beautiful video card</p>
+        <p class="text-gray-500 text-sm mb-6">Paste this on Twitter/X to show your thumbnail card</p>
 
         <div class="bg-gray-50 rounded-xl p-4 mb-6 flex items-center gap-3 border border-gray-100">
           <code id="short-link" class="flex-1 text-sm font-mono text-purple-700 truncate">https://bunnyhub.cc/v/x7k9m2</code>
@@ -327,7 +320,6 @@
           <p class="text-sm font-semibold text-gray-700 mb-3">Twitter/X Preview</p>
           <div class="bg-black rounded-2xl overflow-hidden border border-gray-800 max-w-sm mx-auto">
             <div class="p-3 pb-1">
-              <p id="preview-thread-text" class="text-white text-sm">A Thread &#129525;&#128071;</p>
             </div>
             <div class="relative aspect-[9/16] bg-gray-900 m-3 rounded-xl overflow-hidden">
               <video id="preview-video" class="w-full h-full object-cover" loop muted playsinline></video>
@@ -349,7 +341,7 @@
 
         <div class="mt-6 p-4 bg-blue-50 rounded-xl border border-blue-100 text-left">
           <p class="text-sm font-semibold text-blue-900 mb-1">&#128161; Pro tip</p>
-          <p class="text-xs text-blue-700">When you paste this link on Twitter, it will render as a playable video card. The Twitter crawler reads the <code>twitter:player</code> meta tags from your short link page.</p>
+          <p class="text-xs text-blue-700">Post this link on X to show the thumbnail card. Tapping it opens your video.</p>
         </div>
       </div>
     </main>
@@ -366,7 +358,6 @@
       </div>
       <div class="bg-black rounded-xl overflow-hidden">
         <div class="p-3">
-          <p id="modal-thread-text" class="text-white text-sm">A Thread &#129525;&#128071;</p>
         </div>
         <div class="relative aspect-video bg-gray-900 mx-3 mb-3 rounded-lg overflow-hidden">
           <video id="modal-video" class="w-full h-full object-cover"></video>
@@ -463,7 +454,6 @@
       document.getElementById('toggle-details-btn').addEventListener('click', toggleDetails);
 
       // Text inputs
-      document.getElementById('post-text').addEventListener('input', updatePreviewText);
       document.getElementById('headline').addEventListener('input', updateHeadlineCount);
 
       // Action buttons
@@ -504,7 +494,7 @@
         showDebug('Checking existing session...');
         const user = await account.get();
         currentUser = user;
-        document.getElementById('user-name').textContent = user.name || user.email || 'User';
+        showUser(user);
         showDebug('Session found: ' + (user.email || user.$id));
         updateNavButtons();
 
@@ -521,6 +511,16 @@
         showDebug('No active session found');
         updateNavButtons();
       }
+    }
+
+    function showUser(user) {
+      const name = user.name || 'User';
+      document.getElementById('user-name').textContent = name;
+      document.getElementById('post-name').textContent = name;
+      document.getElementById('post-username').textContent = '@' + user.username;
+      document.querySelectorAll('[data-avatar]').forEach(function(img) {
+        img.src = 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + encodeURIComponent(name);
+      });
     }
 
     function updateNavButtons() {
@@ -564,6 +564,7 @@
         showDebug('Fetching user data...');
         const user = await account.get();
         currentUser = user;
+        showUser(user);
         showDebug('Login success: ' + (user.email || user.$id));
 
         updateNavButtons();
@@ -590,6 +591,8 @@
       try {
         await account.deleteSession('current');
         currentUser = null;
+        document.getElementById('links-list').textContent = '';
+        document.getElementById('links-section').classList.add('hidden-view');
         showDebug('Logged out successfully');
       } catch (e) {
         showDebug('Logout error: ' + e.message);
@@ -605,10 +608,9 @@
     }
 
     function resetForm() {
-      document.getElementById('post-text').value = '';
-      document.getElementById('headline').value = '';
+      document.getElementById('headline').value = 'Watch full video';
       document.getElementById('website-url').value = '';
-      document.getElementById('headline-count').textContent = '45';
+      document.getElementById('headline-count').textContent = '29';
       document.getElementById('creative-type').selectedIndex = 0;
       selectDestination('website');
       selectMediaType('single');
@@ -616,8 +618,6 @@
       detailsOpen = true;
       document.getElementById('details-panel').classList.remove('hidden-view');
       document.getElementById('details-arrow').classList.add('rotate-180');
-      document.getElementById('preview-thread-text').textContent = 'A Thread';
-      document.getElementById('modal-thread-text').textContent = 'A Thread';
       console.log('[Bunnyhub] Form reset for fresh upload');
     }
 
@@ -736,7 +736,7 @@
     async function loadUserLinks() {
       if (!currentUser) return;
       try {
-        const response = await fetch('/api/links?userId=' + currentUser.$id);
+        const response = await fetch('/api/links');
         const result = await response.json();
         if (result.success && result.links.length > 0) {
           const section = document.getElementById('links-section');
@@ -753,7 +753,10 @@
             const thumbDiv = document.createElement('div');
             thumbDiv.className = 'w-12 h-12 rounded-lg bg-gray-100 flex items-center justify-center flex-shrink-0 overflow-hidden';
             if (link.thumbnailUrl) {
-              thumbDiv.innerHTML = '<img src="' + link.thumbnailUrl + '" class="w-full h-full object-cover">';
+              const img = document.createElement('img');
+              img.src = link.thumbnailUrl;
+              img.className = 'w-full h-full object-cover';
+              thumbDiv.appendChild(img);
             } else {
               thumbDiv.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#9ca3af" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>';
             }
@@ -761,8 +764,12 @@
 
             const infoDiv = document.createElement('div');
             infoDiv.className = 'flex-1 min-w-0';
-            infoDiv.innerHTML = '<p class="text-sm font-medium truncate">' + (link.headline || 'Untitled') + '</p>' +
-              '<p class="text-xs text-gray-400 truncate">' + linkUrl + '</p>';
+            [[link.headline || 'Untitled', 'text-sm font-medium truncate'], [linkUrl, 'text-xs text-gray-400 truncate']].forEach(function(row) {
+              const p = document.createElement('p');
+              p.textContent = row[0];
+              p.className = row[1];
+              infoDiv.appendChild(p);
+            });
             card.appendChild(infoDiv);
 
             const copyBtn = document.createElement('button');
@@ -814,10 +821,7 @@
           body: JSON.stringify({
             videoBase64: uploadedVideoBase64,
             headline: document.getElementById('headline').value.trim(),
-            description: document.getElementById('post-text').value.trim(),
             websiteUrl: websiteUrl,
-            postText: document.getElementById('post-text').value.trim(),
-            userId: currentUser ? currentUser.$id : 'anonymous',
             destination: 'website',
             mediaType: 'single',
             creativeType: document.getElementById('creative-type').value
@@ -841,7 +845,6 @@
           document.getElementById('preview-duration').textContent = mins + ':' + secs.toString().padStart(2,'0');
         };
 
-        document.getElementById('preview-thread-text').textContent = document.getElementById('post-text').value;
         document.getElementById('preview-caption').textContent = document.getElementById('headline').value || 'zzzz';
 
         const domain = new URL(result.shortLink).hostname;
@@ -879,14 +882,6 @@
       });
     }
 
-    function updatePreviewText() {
-      const text = document.getElementById('post-text').value;
-      const previewThread = document.getElementById('preview-thread-text');
-      const modalThread = document.getElementById('modal-thread-text');
-      if (previewThread) previewThread.textContent = text;
-      if (modalThread) modalThread.textContent = text;
-    }
-
     function previewPost() {
       if(!uploadedVideo) { alert('Upload a video to see preview'); return; }
       const videoUrl = URL.createObjectURL(uploadedVideo);
@@ -897,7 +892,6 @@
         const secs = Math.floor(mv.duration%60);
         document.getElementById('modal-duration').textContent = mins + ':' + secs.toString().padStart(2,'0');
       };
-      document.getElementById('modal-thread-text').textContent = document.getElementById('post-text').value;
       const hostname = window.location.hostname;
       document.getElementById('modal-domain').textContent = 'from ' + hostname;
       document.getElementById('preview-modal').classList.remove('hidden-view');
