@@ -19,7 +19,15 @@ function setCookie(res, value, maxAge) {
   res.setHeader('Set-Cookie', `${COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`);
 }
 
-const publicUser = (u) => ({ $id: u.id, email: u.email, name: u.name });
+// Stable @username built from the database name (max 15 chars, like X).
+function makeUsername(u) {
+  const base = String(u.name || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '')
+    .slice(0, 10).replace(/_+$/, '') || 'user';
+  return `${base}_${sha256(String(u.id)).slice(0, 4)}`;
+}
+
+const publicUser = (u) => ({ $id: u.id, email: u.email, name: u.name, username: makeUsername(u) });
 
 module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');

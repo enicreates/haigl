@@ -1,5 +1,7 @@
 const { neon } = require('@neondatabase/serverless');
 
+const { safeUrl } = require('./_session');
+
 const sql = process.env.DATABASE_URL ? neon(process.env.DATABASE_URL) : null;
 
 module.exports = async (req, res) => {
@@ -35,10 +37,10 @@ module.exports = async (req, res) => {
 </head>
 <body>
   <div class="video-container">
-    <video id="player" poster="${thumbnailUrl || ''}" controls autoplay muted playsinline style="width:100%;">
-      <source src="${videoUrl}" type="video/mp4">
+    <video id="player" poster="${escapeHtml(thumbnailUrl)}" controls autoplay muted playsinline style="width:100%;">
+      <source src="${escapeHtml(videoUrl)}" type="video/mp4">
     </video>
-    <a href="${websiteUrl || '#'}" target="_blank" class="click-overlay" title="Visit website"></a>
+    <a href="${escapeHtml(safeUrl(websiteUrl) || '#')}" target="_blank" rel="noopener noreferrer" class="click-overlay" title="Visit website"></a>
     <div class="cta-banner">
       <span>🔗 ${escapeHtml(websiteUrl || 'bunnyhub.cc')}</span>
       <span style="opacity:0.7;font-size:11px;">Tap below to visit</span>

@@ -1,12 +1,8 @@
 const { neon } = require('@neondatabase/serverless');
 
-const sql = process.env.DATABASE_URL ? neon(process.env.DATABASE_URL) : null;
+const { safeUrl } = require('./_session');
 
-function isTwitterBot(userAgent) {
-  if (!userAgent) return false;
-  const ua = userAgent.toLowerCase();
-  return ua.includes('twitterbot') || ua.includes('twitterbot/1.0') || ua.includes('twitterbot/0.1');
-}
+const sql = process.env.DATABASE_URL ? neon(process.env.DATABASE_URL) : null;
 
 function getBaseDomain(req) {
   const host = req.headers.host || '';
@@ -20,7 +16,6 @@ module.exports = async (req, res) => {
     if (match) shortId = match[1];
   }
 
-  const userAgent = req.headers['user-agent'] || '';
   const baseDomain = getBaseDomain(req);
 
   // 1. ADD CACHE-CONTROL SO VERCEL NEVER CACHES REDIRECTS!
@@ -43,70 +38,79 @@ module.exports = async (req, res) => {
     }
 
     const doc = rows[0];
-    const { headline, description, websiteUrl, videoUrl, thumbnailUrl } = doc;
+    const cardTitle = escapeHtml(doc.headline || 'Watch full video');
+    const cardDesc = escapeHtml(doc.description || 'Tap to watch');
+    const image = escapeHtml(safeUrl(doc.thumbnailUrl));
+    const video = escapeHtml(safeUrl(doc.videoUrl));
+    const pageUrl = escapeHtml(`${baseDomain}/v/${doc.shortId}`);
+    // JSON for inline script; "<" is escaped so it cannot close the script tag
+    const adUrl = JSON.stringify(safeUrl(doc.websiteUrl)).replace(/</g, '\\u003c');
 
-    const cardTitle = headline || 'Bunnyhub Video';
-    const cardDesc = description || 'Watch this video on Bunnyhub';
-    const posterImage = thumbnailUrl || `${baseDomain}/assets/default-poster.jpg`;
-    const playerUrl = `${baseDomain}/embed/${shortId}`;
-
-    // ─── TWITTER BOT: Serve full meta tags ───
-    if (isTwitterBot(userAgent)) {
-      const html = `<!DOCTYPE html>
+    // Crawlers and people get the same page: meta tags for the card, video for the visitor
+    return res.status(200).send(`<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>${escapeHtml(cardTitle)}</title>
-  <meta name="description" content="${escapeHtml(cardDesc)}">
-  
-  <!-- Twitter Player Card -->
-  <meta name="twitter:card" content="player">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>${cardTitle}</title>
+  <meta name="description" content="${cardDesc}">
+  <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:site" content="@kenzbrandt">
-  <meta name="twitter:creator" content="@kenzbrandt">
-  <meta name="twitter:title" content="${escapeHtml(cardTitle)}">
-  <meta name="twitter:description" content="&#8203;">
-  <meta name="twitter:image" content="${posterImage}">
-  <meta name="twitter:image:alt" content="${escapeHtml(cardTitle)}">
-  <meta name="twitter:image:width" content="1200">
-  <meta name="twitter:image:height" content="628">
-  <meta name="twitter:player" content="${playerUrl}">
-  <meta name="twitter:player:width" content="1200">
-  <meta name="twitter:player:height" content="628">
-  <meta name="twitter:player:stream" content="${videoUrl}">
-  <meta name="twitter:player:stream:content_type" content="video/mp4">
-  
-  <!-- OpenGraph -->
+  <meta name="twitter:title" content="${cardTitle}">
+  <meta name="twitter:description" content="${cardDesc}">
+  <meta name="twitter:image" content="${image}">
+  <meta name="twitter:image:alt" content="${cardTitle}">
   <meta property="og:site_name" content="Bunnyhub">
-  <meta property="og:title" content="${escapeHtml(cardTitle)}">
-  <meta property="og:description" content="${escapeHtml(cardDesc)}">
-  <meta property="og:image" content="${posterImage}">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="${pageUrl}">
+  <meta property="og:title" content="${cardTitle}">
+  <meta property="og:description" content="${cardDesc}">
+  <meta property="og:image" content="${image}">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="628">
-  <meta property="og:image:alt" content="${escapeHtml(cardTitle)}">
-  <meta property="og:type" content="video.other">
-  <meta property="og:url" content="${baseDomain}/v/${shortId}">
-  <meta property="og:video" content="${videoUrl}">
-  <meta property="og:video:type" content="video/mp4">
-  <meta property="og:video:width" content="480">
-  <meta property="og:video:height" content="854">
-  <meta property="og:video:secure_url" content="${videoUrl}">
-  
-  <style>body{margin:0;background:#000;}</style>
+  <style>
+    html,body{margin:0;height:100%;background:#000;font-family:-apple-system,sans-serif}
+    video{width:100%;height:100%;object-fit:contain}
+    #tap{position:fixed;inset:0;border:0;background:transparent;display:flex;align-items:flex-end;justify-content:center;padding:0 16px calc(32px + env(safe-area-inset-bottom));cursor:pointer}
+    #tap span{background:rgba(0,0,0,.75);color:#fff;font-size:18px;font-weight:700;padding:14px 22px;border-radius:999px}
+  </style>
 </head>
 <body>
-  <video poster="${posterImage}" style="width:100%;height:100vh;object-fit:contain;" controls autoplay muted playsinline>
-    <source src="${videoUrl}" type="video/mp4">
-  </video>
-</body>
-</html>`;
+  <video id="v" src="${video}" poster="${image}" autoplay muted playsinline controls preload="auto"></video>
+  <button id="tap"><span>${cardTitle} 🔊</span></button>
+  <script>
+    var v = document.getElementById('v'), tap = document.getElementById('tap');
+    var ad = ${adUrl}, key = 'bh:' + location.pathname;
+    function get(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }
+    function set(k, x) { try { sessionStorage.setItem(k, x); } catch (e) {} }
+    function play() { v.play().catch(function () {}); }
 
-      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-      return res.status(200).send(html);
+    // Returning from the ad: resume where the visitor left off, without showing it again
+    if (get(key)) {
+      tap.remove();
+      v.addEventListener('loadedmetadata', function () { v.currentTime = Number(get(key + ':t')) || 0; });
     }
+    play();
+    window.addEventListener('pageshow', function (e) { if (e.persisted) play(); });
 
-    // ─── HUMAN: 302 redirect ───
-    res.writeHead(302, { 'Location': websiteUrl || baseDomain });
-    res.end();
+    tap.addEventListener('click', function () {
+      tap.remove();
+      v.muted = false;
+      play();
+      if (!ad || get(key)) return;
+      set(key, '1');
+      set(key + ':t', v.currentTime);
+      var inApp = /Twitter|FBAN|FBAV|Instagram/i.test(navigator.userAgent) || document.referrer.indexOf('//t.co/') > -1;
+      if (!inApp) {
+        var win = window.open(ad, '_blank');
+        if (win) { try { win.opener = null; win.blur(); window.focus(); } catch (e) {} return; }
+      }
+      // In-app browsers: open in the same view so the Back button returns to the video
+      location.assign(ad);
+    });
+  </script>
+</body>
+</html>`);
 
   } catch (error) {
     console.error('Bot handler error:', error);

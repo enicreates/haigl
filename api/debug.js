@@ -1,9 +1,13 @@
 const { neon } = require('@neondatabase/serverless');
 
+const { getUser } = require('./_session');
+
 const sql = process.env.DATABASE_URL ? neon(process.env.DATABASE_URL) : null;
 
 module.exports = async (req, res) => {
   res.setHeader('Content-Type', 'application/json');
+  const user = await getUser(req).catch(() => null);
+  if (!user) return res.status(404).json({ error: 'Not found' });
 
   const diagnostics = {
     timestamp: new Date().toISOString(),
@@ -34,7 +38,7 @@ module.exports = async (req, res) => {
     }
   } catch (error) {
     diagnostics.databaseConnection = 'FAILED';
-    diagnostics.databaseError = error.message;
+    console.error('Debug DB error:', error.message);
   }
 
   res.status(200).json(diagnostics);

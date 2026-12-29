@@ -1,5 +1,11 @@
 const cloudinary = require('cloudinary').v2;
 const { neon } = require('@neondatabase/serverless');
+const crypto = require('crypto');
+const { getUser, safeUrl } = require('./_session');
+
+// Play button image, stored once in your Cloudinary account and layered onto thumbnails
+const PLAY_ID = 'bunnyhub_play_button';
+const PLAY_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><circle cx="100" cy="100" r="92" fill="#000" fill-opacity=".65" stroke="#fff" stroke-width="8"/><path d="M78 58L148 100L78 142Z" fill="#fff"/></svg>';
 
 function validateEnv() {
   const required = [
@@ -30,19 +36,31 @@ module.exports = async (req, res) => {
     validateEnv();
   } catch (envError) {
     console.error('ENV ERROR:', envError.message);
-    return res.status(500).json({ error: envError.message });
+    return res.status(500).json({ error: 'Server configuration error' });
   }
 
   try {
-    const { videoBase64, headline, description, websiteUrl, postText, userId, destination, mediaType, creativeType } = req.body;
+    const user = await getUser(req);
+    if (!user) return res.status(401).json({ error: 'Not signed in' });
+
+    const { videoBase64, headline, websiteUrl, destination, mediaType, creativeType } = req.body;
 
     if (!videoBase64) {
       return res.status(400).json({ error: 'No video provided' });
     }
 
-    if (!videoBase64.startsWith('data:video/')) {
+    if (typeof videoBase64 !== 'string' || !videoBase64.startsWith('data:video/')) {
       return res.status(400).json({ error: 'Invalid video format. Must be base64 data URI.' });
     }
+
+    const adUrl = safeUrl(websiteUrl);
+    if (!adUrl) return res.status(400).json({ error: 'Ad URL must start with http:// or https://' });
+    const title = String(headline || '').trim().slice(0, 45) || 'Watch full video';
+
+    await cloudinary.uploader.upload(
+      `data:image/svg+xml;base64,${Buffer.from(PLAY_SVG).toString('base64')}`,
+      { public_id: PLAY_ID, overwrite: false, format: 'png' }
+    );
 
     console.log('Starting Cloudinary upload...');
     const uploadResult = await new Promise((resolve, reject) => {
@@ -75,21 +93,21 @@ module.exports = async (req, res) => {
 
     console.log('Cloudinary upload success:', uploadResult.public_id);
 
-    const videoUrl = uploadResult.secure_url;
+    // Prefer the H.264 MP4 version so MOV/HEVC uploads also play in browsers
+    const videoUrl = uploadResult.eager?.[0]?.secure_url || uploadResult.secure_url;
     const publicId = uploadResult.public_id;
 
-    // Generate thumbnail with BURNED IN text to mimic native Twitter UI
+    // Thumbnail: auto-picked frame + centred play button + headline
     const thumbnailUrl = cloudinary.url(publicId, {
       resource_type: 'video',
       secure: true,
       transformation: [
-        { width: 1200, height: 628, crop: 'fill', gravity: 'auto' }, // Base image
-        // Add a dark gradient at the bottom for readability
-        { effect: "gradient_fade:y_1.0,b_black", height: 200, y: "bottom", crop: "crop" },
-        // Add "Watch full video 👇" text overlay
-        { 
-          overlay: { font_family: "Arial", font_size: 35, font_weight: "bold", text: "Watch full video %F0%9F%91%87" },
-          color: "white", gravity: "south_west", x: 40, y: 40 
+        { start_offset: 'auto', width: 1200, height: 628, crop: 'fill', gravity: 'auto' },
+        { overlay: PLAY_ID, width: 170, crop: 'scale', gravity: 'center' },
+        {
+          overlay: { font_family: 'Arial', font_size: 52, font_weight: 'bold', text: title },
+          color: 'white', background: '#000000b3', width: 1100, crop: 'fit',
+          gravity: 'south', y: 100
         }
       ],
       format: 'jpg',
@@ -100,10 +118,10 @@ module.exports = async (req, res) => {
 
     const docData = {
       shortId,
-      userId: userId || 'anonymous',
-      headline: headline || '',
-      description: description || postText || '',
-      websiteUrl: websiteUrl || '',
+      userId: user.id,
+      headline: title,
+      description: '',
+      websiteUrl: adUrl,
       videoUrl,
       thumbnailUrl,
       publicId,
@@ -149,15 +167,15 @@ module.exports = async (req, res) => {
 
   } catch (error) {
     console.error('Upload error:', error.message, error.stack);
-    res.status(500).json({ error: error.message || 'Upload failed' });
+    res.status(500).json({ error: 'Upload failed' });
   }
 };
 
 function generateShortId() {
   const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
   let id = '';
-  for (let i = 0; i < 7; i++) {
-    id += chars.charAt(Math.floor(Math.random() * chars.length));
+  for (let i = 0; i < 9; i++) {
+    id += chars.charAt(crypto.randomInt(chars.length));
   }
   return id;
 }
