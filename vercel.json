@@ -1,0 +1,20 @@
+{
+  "rewrites": [
+    {
+      "source": "/v/:shortId",
+      "destination": "/api/bot"
+    },
+    {
+      "source": "/embed/:shortId",
+      "destination": "/api/embed"
+    },
+    {
+      "source": "/api/links",
+      "destination": "/api/links"
+    },
+    {
+      "source": "/api/debug",
+      "destination": "/api/debug"
+    }
+  ]
+}
