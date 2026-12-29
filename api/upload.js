@@ -97,22 +97,35 @@ module.exports = async (req, res) => {
     const videoUrl = uploadResult.eager?.[0]?.secure_url || uploadResult.secure_url;
     const publicId = uploadResult.public_id;
 
-    // Thumbnail: auto-picked frame + centred play button + headline
-    const thumbnailUrl = cloudinary.url(publicId, {
-      resource_type: 'video',
-      secure: true,
-      transformation: [
-        { start_offset: 'auto', width: 1200, height: 628, crop: 'fill', gravity: 'auto' },
-        { overlay: PLAY_ID, width: 170, crop: 'scale', gravity: 'center' },
-        {
-          overlay: { font_family: 'Arial', font_size: 52, font_weight: 'bold', text: title },
-          color: 'white', background: '#000000b3', width: 1100, crop: 'fit',
-          gravity: 'south', y: 100
-        }
-      ],
-      format: 'jpg',
-      quality: 'auto:good'
+    // Thumbnail: auto-picked frame + centred play button + headline.
+    // Each layer needs its own fl_layer_apply step on video-derived images.
+    const frame = { start_offset: 'auto', width: 1200, height: 628, crop: 'fill', gravity: 'auto' };
+    const playLayer = [
+      { overlay: PLAY_ID, width: 170, crop: 'scale' },
+      { flags: 'layer_apply', gravity: 'center' }
+    ];
+    const textLayer = [
+      {
+        overlay: { font_family: 'Arial', font_size: 52, font_weight: 'bold', text: title },
+        color: 'white', background: '#000000b3', width: 1100, crop: 'fit'
+      },
+      { flags: 'layer_apply', gravity: 'south', y: 100 }
+    ];
+    const buildThumb = (layers) => cloudinary.url(publicId, {
+      resource_type: 'video', secure: true, format: 'jpg',
+      transformation: [frame, ...layers, { quality: 'auto:good' }]
     });
+
+    // Request each image now: this pre-generates it for X and catches errors.
+    // If the headline layer fails, keep the play button; then fall back to the plain frame.
+    let thumbnailUrl = '';
+    for (const layers of [[...playLayer, ...textLayer], playLayer, []]) {
+      const candidate = buildThumb(layers);
+      const check = await fetch(candidate);
+      if (check.ok) { thumbnailUrl = candidate; break; }
+      console.error('Thumbnail failed:', check.status, check.headers.get('x-cld-error'), candidate);
+    }
+    if (!thumbnailUrl) throw new Error('Thumbnail generation failed');
 
     const shortId = generateShortId();
 
