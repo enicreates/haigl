@@ -46,19 +46,37 @@ module.exports = async (req, res) => {
     const user = await getUser(req);
     if (!user) return res.status(401).json({ error: 'Not signed in' });
 
-    const { videoBase64, headline, websiteUrl, destination, mediaType, creativeType } = req.body;
+    const { videoBase64, importUrl, videoUrl: importedUrl, publicId: importedId, headline, websiteUrl, destination, mediaType, creativeType } = req.body;
 
-    if (!videoBase64) {
+    // Step 1 for pasted links: Cloudinary downloads the video itself
+    if (importUrl) {
+      const source = safeUrl(importUrl);
+      if (!source) return res.status(400).json({ error: 'Video URL must start with http:// or https://' });
+      try {
+        const result = await uploadVideo(source);
+        return res.status(200).json({ success: true, videoUrl: playableUrl(result), publicId: result.public_id });
+      } catch (error) {
+        console.error('Import error:', error.message);
+        return res.status(400).json({ error: 'Could not download that video. Use a direct link to a video file.' });
+      }
+    }
+
+    // An imported video must be one in your own Cloudinary account
+    const imported = !videoBase64 && typeof importedUrl === 'string'
+      && safeUrl(importedUrl).startsWith(`https://res.cloudinary.com/${process.env.CLOUDINARY_CLOUD_NAME}/video/upload/`)
+      && /^bunnyhub\/videos\/[\w-]+$/.test(importedId);
+
+    if (!videoBase64 && !imported) {
       return res.status(400).json({ error: 'No video provided' });
     }
 
-    if (typeof videoBase64 !== 'string' || !videoBase64.startsWith('data:video/')) {
+    if (!imported && (typeof videoBase64 !== 'string' || !videoBase64.startsWith('data:video/'))) {
       return res.status(400).json({ error: 'Invalid video format. Must be base64 data URI.' });
     }
 
     const adUrl = safeUrl(websiteUrl);
     if (!adUrl) return res.status(400).json({ error: 'Ad URL must start with http:// or https://' });
-    const title = String(headline || '').trim().slice(0, 45).replace(/[\uD800-\uDBFF]$/, '') || 'Watch full video';
+    const title = String(headline || '').trim().slice(0, 45).replace(/[\uD800-\uDBFF]$/, '') || 'Watch full video 👇🏾';
 
     // Transparent PNG holding the play button + headline, drawn by the admin's browser
     // (so no server fonts are needed and emoji work). ffmpeg layers it on a video frame.
@@ -66,44 +84,29 @@ module.exports = async (req, res) => {
     if (typeof overlayBase64 !== 'string' || !overlayBase64.startsWith('data:image/png;base64,') || overlayBase64.length > 1000000) {
       return res.status(400).json({ error: 'Overlay missing. Refresh the page and try again.' });
     }
-    const jpeg = await makeThumbnail(videoBase64, overlayBase64);
+    let videoBytes;
+    if (imported) {
+      const download = await fetch(safeUrl(importedUrl));
+      if (!download.ok) return res.status(400).json({ error: 'Imported video is not ready. Try again.' });
+      videoBytes = Buffer.from(await download.arrayBuffer());
+    } else {
+      videoBytes = Buffer.from(videoBase64.slice(videoBase64.indexOf(',') + 1), 'base64');
+    }
+    const jpeg = await makeThumbnail(videoBytes, overlayBase64);
     const thumb = await cloudinary.uploader.upload(`data:image/jpeg;base64,${jpeg.toString('base64')}`, { folder: 'bunnyhub/thumbs', resource_type: 'image' });
     const thumbnailUrl = thumb.secure_url;
 
-    console.log('Starting Cloudinary upload...');
-    const uploadResult = await new Promise((resolve, reject) => {
-      cloudinary.uploader.upload(videoBase64, {
-        resource_type: 'video',
-        folder: 'bunnyhub/videos',
-        eager: [
-          {
-            quality: 'auto:good',
-            bit_rate: '2m',
-            format: 'mp4',
-            video_codec: 'h264'
-          },
-          {
-            width: 1200,
-            height: 628,
-            crop: 'fill',
-            gravity: 'auto',
-            format: 'jpg',
-            quality: 'auto:good',
-            secure: true
-          }
-        ],
-        eager_async: false
-      }, (error, result) => {
-        if (error) reject(error);
-        else resolve(result);
-      });
-    });
-
-    console.log('Cloudinary upload success:', uploadResult.public_id);
-
-    // Prefer the H.264 MP4 version so MOV/HEVC uploads also play in browsers
-    const videoUrl = uploadResult.eager?.[0]?.secure_url || uploadResult.secure_url;
-    const publicId = uploadResult.public_id;
+    let videoUrl, publicId;
+    if (imported) {
+      videoUrl = safeUrl(importedUrl);
+      publicId = importedId;
+    } else {
+      console.log('Starting Cloudinary upload...');
+      const uploadResult = await uploadVideo(videoBase64);
+      console.log('Cloudinary upload success:', uploadResult.public_id);
+      videoUrl = playableUrl(uploadResult);
+      publicId = uploadResult.public_id;
+    }
 
     const shortId = generateShortId();
 
@@ -162,12 +165,30 @@ module.exports = async (req, res) => {
   }
 };
 
-async function makeThumbnail(videoData, overlayData) {
+// Accepts a base64 data URI or a remote http(s) URL
+function uploadVideo(source) {
+  return new Promise((resolve, reject) => {
+    cloudinary.uploader.upload(source, {
+      resource_type: 'video',
+      folder: 'bunnyhub/videos',
+      eager: [{ quality: 'auto:good', bit_rate: '2m', format: 'mp4', video_codec: 'h264' }],
+      eager_async: false
+    }, (error, result) => {
+      if (error) reject(error);
+      else resolve(result);
+    });
+  });
+}
+
+// Prefer the H.264 MP4 version so MOV/HEVC uploads also play in browsers
+const playableUrl = (result) => result.eager?.[0]?.secure_url || result.secure_url;
+
+async function makeThumbnail(videoBytes, overlayData) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'thumb-'));
   const [video, overlay, out] = ['video', 'overlay.png', 'thumb.jpg'].map(n => path.join(dir, n));
   const bytes = (data) => Buffer.from(data.slice(data.indexOf(',') + 1), 'base64');
   try {
-    await fs.writeFile(video, bytes(videoData));
+    await fs.writeFile(video, videoBytes);
     await fs.writeFile(overlay, bytes(overlayData));
     await run(ffmpegPath, [
       '-v', 'error',

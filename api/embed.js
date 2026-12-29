@@ -42,7 +42,7 @@ module.exports = async (req, res) => {
     </video>
     <a href="${escapeHtml(safeUrl(websiteUrl) || '#')}" target="_blank" rel="noopener noreferrer" class="click-overlay" title="Visit website"></a>
     <div class="cta-banner">
-      <span>🔗 ${escapeHtml(websiteUrl || 'bunnyhub.cc')}</span>
+      <span>🔗 ${escapeHtml(websiteUrl || 'haign.cc')}</span>
       <span style="opacity:0.7;font-size:11px;">Tap below to visit</span>
     </div>
   </div>

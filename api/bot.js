@@ -60,7 +60,7 @@ module.exports = async (req, res) => {
   <meta name="twitter:description" content="${cardDesc}">
   <meta name="twitter:image" content="${image}">
   <meta name="twitter:image:alt" content="${cardTitle}">
-  <meta property="og:site_name" content="Bunnyhub">
+  <meta property="og:site_name" content="haign">
   <meta property="og:type" content="website">
   <meta property="og:url" content="${pageUrl}">
   <meta property="og:title" content="${cardTitle}">
