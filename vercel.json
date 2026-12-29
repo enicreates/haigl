@@ -1,6 +1,6 @@
 {
   "functions": {
-    "api/upload.js": { "includeFiles": "node_modules/ffmpeg-static/ffmpeg", "maxDuration": 60 }
+    "api/upload.js": { "includeFiles": "node_modules/ffmpeg-static/ffmpeg", "maxDuration": 300 }
   },
   "headers": [
     { "source": "/(.*)", "headers": [
