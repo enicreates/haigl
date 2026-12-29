@@ -788,37 +788,27 @@
       }
     }
 
-    // THUMBNAIL OVERLAY: play button + headline on a transparent 1200x628 PNG (the server adds the video frame)
-    function makeOverlay(title) {
+    // THUMBNAIL OVERLAY: play button on a transparent 1200x628 PNG (the server adds the video frame)
+    function makeOverlay() {
       const canvas = document.createElement('canvas');
       canvas.width = 1200;
       canvas.height = 628;
       const ctx = canvas.getContext('2d');
 
+      // Soft dark circle, no border
       ctx.beginPath();
-      ctx.arc(600, 314, 80, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(0,0,0,0.65)';
+      ctx.arc(600, 314, 75, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(0,0,0,0.6)';
       ctx.fill();
-      ctx.lineWidth = 7;
-      ctx.strokeStyle = '#fff';
-      ctx.stroke();
+
+      // Solid white triangle
       ctx.beginPath();
-      ctx.moveTo(578, 272);
-      ctx.lineTo(648, 314);
-      ctx.lineTo(578, 356);
+      ctx.moveTo(578, 276);
+      ctx.lineTo(644, 314);
+      ctx.lineTo(578, 352);
       ctx.closePath();
       ctx.fillStyle = '#fff';
       ctx.fill();
-
-      // Raised so X's own title label does not cover it
-      ctx.font = 'bold 50px Arial, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      const width = Math.min(ctx.measureText(title).width, 1080);
-      ctx.fillStyle = 'rgba(0,0,0,0.7)';
-      ctx.fillRect(600 - width / 2 - 24, 445, width + 48, 76);
-      ctx.fillStyle = '#fff';
-      ctx.fillText(title, 600, 485, 1080);
       return canvas.toDataURL('image/png');
     }
 
@@ -849,7 +839,7 @@
       btn.classList.add('opacity-70');
 
       try {
-        const overlayBase64 = makeOverlay(document.getElementById('headline').value.trim() || 'Watch full video');
+        const overlayBase64 = makeOverlay();
         const response = await fetch('/api/upload', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
