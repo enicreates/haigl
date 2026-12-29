@@ -1,13 +1,6 @@
-const { Client, Databases, Query } = require('node-appwrite');
+const { neon } = require('@neondatabase/serverless');
 
-const client = new Client()
-  .setEndpoint(process.env.APPWRITE_ENDPOINT || 'https://cloud.appwrite.io/v1')
-  .setProject(process.env.APPWRITE_PROJECT_ID)
-  .setKey(process.env.APPWRITE_API_KEY);
-
-const databases = new Databases(client);
-const DATABASE_ID = process.env.APPWRITE_DATABASE_ID;
-const COLLECTION_ID = process.env.APPWRITE_COLLECTION_ID;
+const sql = process.env.DATABASE_URL ? neon(process.env.DATABASE_URL) : null;
 
 function isTwitterBot(userAgent) {
   if (!userAgent) return false;
@@ -34,7 +27,7 @@ module.exports = async (req, res) => {
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('Cache-Control', 's-maxage=0, no-store, no-cache, must-revalidate, proxy-revalidate');
   
-  if (!DATABASE_ID || !COLLECTION_ID) {
+  if (!sql) {
     return res.status(500).send('<!DOCTYPE html><html><head><title>Error</title></head><body>Config error</body></html>');
   }
 
@@ -43,13 +36,13 @@ module.exports = async (req, res) => {
   }
 
   try {
-    const result = await databases.listDocuments(DATABASE_ID, COLLECTION_ID, [Query.equal('shortId', shortId)]);
+    const rows = await sql`SELECT * FROM links WHERE "shortId" = ${shortId} LIMIT 1`;
 
-    if (result.total === 0) {
+    if (rows.length === 0) {
       return res.status(404).send('<!DOCTYPE html><html><head><title>Not Found</title></head><body>Link not found</body></html>');
     }
 
-    const doc = result.documents[0];
+    const doc = rows[0];
     const { headline, description, websiteUrl, videoUrl, thumbnailUrl } = doc;
 
     const cardTitle = headline || 'Bunnyhub Video';

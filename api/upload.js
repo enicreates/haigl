@@ -1,10 +1,9 @@
 const cloudinary = require('cloudinary').v2;
-const { Client, Databases, ID } = require('node-appwrite');
+const { neon } = require('@neondatabase/serverless');
 
 function validateEnv() {
   const required = [
-    'APPWRITE_ENDPOINT', 'APPWRITE_PROJECT_ID', 'APPWRITE_API_KEY',
-    'APPWRITE_DATABASE_ID', 'APPWRITE_COLLECTION_ID',
+    'DATABASE_URL',
     'CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET'
   ];
   const missing = required.filter(k => !process.env[k]);
@@ -20,15 +19,7 @@ cloudinary.config({
   secure: true
 });
 
-const client = new Client()
-  .setEndpoint(process.env.APPWRITE_ENDPOINT || 'https://cloud.appwrite.io/v1')
-  .setProject(process.env.APPWRITE_PROJECT_ID)
-  .setKey(process.env.APPWRITE_API_KEY);
-
-const databases = new Databases(client);
-
-const DATABASE_ID = process.env.APPWRITE_DATABASE_ID;
-const COLLECTION_ID = process.env.APPWRITE_COLLECTION_ID;
+const sql = process.env.DATABASE_URL ? neon(process.env.DATABASE_URL) : null;
 
 module.exports = async (req, res) => {
   if (req.method !== 'POST') {
@@ -123,16 +114,22 @@ module.exports = async (req, res) => {
       clicks: 0
     };
 
-    console.log('Saving to Appwrite:', shortId);
-    const doc = await databases.createDocument(
-      DATABASE_ID,
-      COLLECTION_ID,
-      ID.unique(),
-      docData,
-      []
-    );
+    console.log('Saving to Neon:', shortId);
+    const [doc] = await sql`
+      INSERT INTO links (
+        "shortId", "userId", "headline", "description", "websiteUrl", "videoUrl",
+        "thumbnailUrl", "publicId", "destination", "mediaType", "creativeType",
+        "createdAt", "clicks"
+      ) VALUES (
+        ${docData.shortId}, ${docData.userId}, ${docData.headline}, ${docData.description},
+        ${docData.websiteUrl}, ${docData.videoUrl}, ${docData.thumbnailUrl}, ${docData.publicId},
+        ${docData.destination}, ${docData.mediaType}, ${docData.creativeType},
+        ${docData.createdAt}, ${docData.clicks}
+      )
+      RETURNING id
+    `;
 
-    console.log('Appwrite save success:', doc.$id);
+    console.log('Neon save success:', doc.id);
 
     const host = req.headers.host || '';
     const baseDomain = process.env.CUSTOM_DOMAIN
@@ -147,7 +144,7 @@ module.exports = async (req, res) => {
       shortLink,
       videoUrl,
       thumbnailUrl,
-      documentId: doc.$id
+      documentId: doc.id
     });
 
   } catch (error) {

@@ -1,13 +1,6 @@
-const { Client, Databases, Query } = require('node-appwrite');
+const { neon } = require('@neondatabase/serverless');
 
-const client = new Client()
-  .setEndpoint(process.env.APPWRITE_ENDPOINT || 'https://cloud.appwrite.io/v1')
-  .setProject(process.env.APPWRITE_PROJECT_ID)
-  .setKey(process.env.APPWRITE_API_KEY);
-
-const databases = new Databases(client);
-const DATABASE_ID = process.env.APPWRITE_DATABASE_ID;
-const COLLECTION_ID = process.env.APPWRITE_COLLECTION_ID;
+const sql = process.env.DATABASE_URL ? neon(process.env.DATABASE_URL) : null;
 
 module.exports = async (req, res) => {
   let shortId = req.query.shortId;
@@ -17,13 +10,13 @@ module.exports = async (req, res) => {
   }
 
   if (!shortId) return res.status(400).send('Missing ID');
-  if (!DATABASE_ID || !COLLECTION_ID) return res.status(500).send('Config error');
+  if (!sql) return res.status(500).send('Config error');
 
   try {
-    const result = await databases.listDocuments(DATABASE_ID, COLLECTION_ID, [Query.equal('shortId', shortId)]);
-    if (result.total === 0) return res.status(404).send('Not found');
+    const rows = await sql`SELECT * FROM links WHERE "shortId" = ${shortId} LIMIT 1`;
+    if (rows.length === 0) return res.status(404).send('Not found');
 
-    const doc = result.documents[0];
+    const doc = rows[0];
     const { headline, videoUrl, thumbnailUrl, websiteUrl } = doc;
 
     const html = `<!DOCTYPE html>
