@@ -233,7 +233,7 @@
             <input type="file" id="video-input" accept="video/*" class="hidden">
             <i data-lucide="upload-cloud" class="w-8 h-8 text-gray-400 mx-auto mb-2"></i>
             <p class="text-sm text-gray-500 font-medium">Click to upload video</p>
-            <p class="text-xs text-gray-400 mt-1">MP4, MOV up to 500MB</p>
+            <p class="text-xs text-gray-400 mt-1">MP4 (H.264) up to 200MB</p>
           </div>
 
           <div class="flex items-center gap-3 my-4">
@@ -413,7 +413,6 @@
 
     let currentUser = null;
     let uploadedVideo = null;
-    let uploadedVideoBase64 = null;
     let importedVideo = null; // { videoUrl, publicId } for a pasted link
     let importRun = 0;        // lets a newer choice cancel an older import
     let isImporting = false;
@@ -705,19 +704,13 @@
         alert('Please upload a valid video file');
         return;
       }
-      if (file.size > 512 * 1024 * 1024) {
-        alert('Video must be under 512MB');
+      if (file.size > 200 * 1024 * 1024) {
+        alert('Video must be under 200MB');
         return;
       }
 
       removeVideo();
       uploadedVideo = file;
-
-      const reader = new FileReader();
-      reader.onload = function(evt) {
-        uploadedVideoBase64 = evt.target.result;
-      };
-      reader.readAsDataURL(file);
 
       const url = URL.createObjectURL(file);
       const video = document.getElementById('video-preview');
@@ -746,7 +739,7 @@
         const response = await fetch('/api/upload', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ importUrl: link })
+          body: JSON.stringify({ action: 'import', importUrl: link })
         });
         const result = await response.json();
         if (!result.success) throw new Error(result.error || 'Download failed');
@@ -773,7 +766,6 @@
 
     function removeVideo() {
       uploadedVideo = null;
-      uploadedVideoBase64 = null;
       document.getElementById('video-input').value = '';
       document.getElementById('video-preview').src = '';
       document.getElementById('media-picker').classList.remove('hidden-view');
@@ -884,13 +876,20 @@
       return canvas.toDataURL('image/png');
     }
 
-    // GENERATE LINK: Upload to Cloudinary + Save to Neon
+    async function postUpload(body) {
+      const response = await fetch('/api/upload', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const result = await response.json().catch(function() { return {}; });
+      if (!result.success) throw new Error(result.error || 'Server error ' + response.status);
+      return result;
+    }
+
+    // GENERATE LINK: Upload to R2 + Save to Neon
     async function generateLink() {
       if (isImporting) {
         alert('The video is still downloading, please wait.');
         return;
       }
-      if (!importedVideo && !uploadedVideoBase64) {
+      if (!importedVideo && !uploadedVideo) {
         alert('Please upload a video first!');
         return;
       }
@@ -916,31 +915,30 @@
 
       try {
         const overlayBase64 = makeOverlay();
-        const response = await fetch('/api/upload', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            videoBase64: uploadedVideoBase64,
-            videoUrl: importedVideo ? importedVideo.videoUrl : undefined,
-            publicId: importedVideo ? importedVideo.publicId : undefined,
-            overlayBase64: overlayBase64,
-            headline: document.getElementById('headline').value.trim(),
-            websiteUrl: websiteUrl,
-            destination: 'website',
-            mediaType: 'single',
-            creativeType: document.getElementById('creative-type').value
-          })
-        });
-
-        const result = await response.json();
-
-        if (!result.success) {
-          throw new Error(result.error || 'Upload failed');
+        let key = importedVideo && importedVideo.key;
+        if (!key) {
+          // Upload the file straight to R2, then ask the server to publish it
+          const signed = await postUpload({ action: 'sign', size: uploadedVideo.size });
+          btnText.textContent = 'Uploading...';
+          const put = await fetch(signed.uploadUrl, { method: 'PUT', headers: { 'Content-Type': 'video/mp4' }, body: uploadedVideo });
+          if (!put.ok) throw new Error('Upload to storage failed');
+          key = signed.key;
         }
+        btnText.textContent = 'Generating...';
+        const result = await postUpload({
+          action: 'publish',
+          key: key,
+          overlayBase64: overlayBase64,
+          headline: document.getElementById('headline').value.trim(),
+          websiteUrl: websiteUrl,
+          destination: 'website',
+          mediaType: 'single',
+          creativeType: document.getElementById('creative-type').value
+        });
 
         document.getElementById('short-link').textContent = result.shortLink;
 
-        const videoUrl = importedVideo ? importedVideo.videoUrl : URL.createObjectURL(uploadedVideo);
+        const videoUrl = result.videoUrl;
         const pv = document.getElementById('preview-video');
         pv.src = videoUrl;
         pv.onloadedmetadata = function() {
