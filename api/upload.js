@@ -1,4 +1,3 @@
-const cloudinary = require('cloudinary').v2;
 const { neon } = require('@neondatabase/serverless');
 const crypto = require('crypto');
 const fs = require('fs/promises');
@@ -7,106 +6,95 @@ const path = require('path');
 const { execFile } = require('child_process');
 const { promisify } = require('util');
 const ffmpegPath = require('ffmpeg-static');
-const run = promisify(execFile);
 const { getUser, safeUrl } = require('./_session');
+const r2 = require('./_r2');
+const { download } = require('./_download');
 
-function validateEnv() {
-  const required = [
-    'DATABASE_URL',
-    'CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET'
-  ];
-  const missing = required.filter(k => !process.env[k]);
-  if (missing.length > 0) {
-    throw new Error(`Missing environment variables: ${missing.join(', ')}`);
-  }
-}
-
-cloudinary.config({
-  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
-  api_key: process.env.CLOUDINARY_API_KEY,
-  api_secret: process.env.CLOUDINARY_API_SECRET,
-  secure: true
-});
-
+const run = promisify(execFile);
+const MAX_BYTES = 200 * 1024 * 1024; // input + output must fit in the function's temporary disk
 const sql = process.env.DATABASE_URL ? neon(process.env.DATABASE_URL) : null;
 
 module.exports = async (req, res) => {
-  if (req.method !== 'POST') {
-    return res.status(405).json({ error: 'Method not allowed' });
-  }
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
-  try {
-    validateEnv();
-  } catch (envError) {
-    console.error('ENV ERROR:', envError.message);
+  const missing = ['DATABASE_URL', 'R2_ACCOUNT_ID', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'R2_BUCKET', 'R2_PUBLIC_URL']
+    .filter(k => !process.env[k]);
+  if (missing.length) {
+    console.error('Missing environment variables:', missing.join(', '));
     return res.status(500).json({ error: 'Server configuration error' });
   }
 
+  let dir;
   try {
     const user = await getUser(req);
     if (!user) return res.status(401).json({ error: 'Not signed in' });
 
-    const { videoBase64, importUrl, videoUrl: importedUrl, publicId: importedId, headline, websiteUrl, destination, mediaType, creativeType } = req.body;
+    const { action, size, importUrl, key, overlayBase64, headline, websiteUrl, destination, mediaType, creativeType } = req.body;
+    const owner = crypto.createHash('sha256').update(String(user.id)).digest('hex').slice(0, 16);
+    const newKey = () => `incoming/${owner}/${crypto.randomBytes(16).toString('hex')}.mp4`;
 
-    // Step 1 for pasted links: Cloudinary downloads the video itself
-    if (importUrl) {
-      const source = safeUrl(importUrl);
-      if (!source) return res.status(400).json({ error: 'Video URL must start with http:// or https://' });
+    // 1a. Let the browser upload straight to R2
+    if (action === 'sign') {
+      if (!Number.isInteger(size) || size <= 0 || size > MAX_BYTES) return res.status(400).json({ error: 'Video must be under 200MB' });
+      const uploadKey = newKey();
+      return res.status(200).json({ success: true, key: uploadKey, uploadUrl: await r2.signPut(uploadKey, size) });
+    }
+
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'video-'));
+    const input = path.join(dir, 'input');
+
+    // 1b. Or download a pasted link into R2
+    if (action === 'import') {
       try {
-        const result = await uploadVideo(source);
-        return res.status(200).json({ success: true, videoUrl: playableUrl(result), publicId: result.public_id });
+        await download(String(importUrl), input, MAX_BYTES);
+        await checkCodec(input);
       } catch (error) {
         console.error('Import error:', error.message);
-        return res.status(400).json({ error: 'Could not download that video. Use a direct link to a video file.' });
+        return res.status(400).json({ error: 'Could not use that link. It must be a direct H.264 video file under 200MB.' });
       }
+      const uploadKey = newKey();
+      await r2.putFile(uploadKey, input, 'video/mp4');
+      return res.status(200).json({ success: true, key: uploadKey, videoUrl: r2.publicUrl(uploadKey) });
     }
 
-    // An imported video must be one in your own Cloudinary account
-    const imported = !videoBase64 && typeof importedUrl === 'string'
-      && safeUrl(importedUrl).startsWith(`https://res.cloudinary.com/${process.env.CLOUDINARY_CLOUD_NAME}/video/upload/`)
-      && /^bunnyhub\/videos\/[\w-]+$/.test(importedId);
-
-    if (!videoBase64 && !imported) {
+    // 2. Publish: optimise the video, make the images, save the link
+    if (typeof key !== 'string' || !new RegExp(`^incoming/${owner}/[a-f0-9]{32}\\.mp4$`).test(key)) {
       return res.status(400).json({ error: 'No video provided' });
     }
-
-    if (!imported && (typeof videoBase64 !== 'string' || !videoBase64.startsWith('data:video/'))) {
-      return res.status(400).json({ error: 'Invalid video format. Must be base64 data URI.' });
-    }
-
     const adUrl = safeUrl(websiteUrl);
     if (!adUrl) return res.status(400).json({ error: 'Ad URL must start with http:// or https://' });
     const title = String(headline || '').trim().slice(0, 45).replace(/[\uD800-\uDBFF]$/, '') || 'Watch full video 👇🏾';
-
-    // Transparent PNG holding the play button + headline, drawn by the admin's browser
-    // (so no server fonts are needed and emoji work). ffmpeg layers it on a video frame.
-    const { overlayBase64 } = req.body;
     if (typeof overlayBase64 !== 'string' || !overlayBase64.startsWith('data:image/png;base64,') || overlayBase64.length > 1000000) {
       return res.status(400).json({ error: 'Overlay missing. Refresh the page and try again.' });
     }
-    let videoBytes;
-    if (imported) {
-      const download = await fetch(safeUrl(importedUrl));
-      if (!download.ok) return res.status(400).json({ error: 'Imported video is not ready. Try again.' });
-      videoBytes = Buffer.from(await download.arrayBuffer());
-    } else {
-      videoBytes = Buffer.from(videoBase64.slice(videoBase64.indexOf(',') + 1), 'base64');
-    }
-    const jpeg = await makeThumbnail(videoBytes, overlayBase64);
-    const thumb = await cloudinary.uploader.upload(`data:image/jpeg;base64,${jpeg.toString('base64')}`, { folder: 'bunnyhub/thumbs', resource_type: 'image' });
-    const thumbnailUrl = thumb.secure_url;
 
-    let videoUrl, publicId;
-    if (imported) {
-      videoUrl = safeUrl(importedUrl);
-      publicId = importedId;
-    } else {
-      console.log('Starting Cloudinary upload...');
-      const uploadResult = await uploadVideo(videoBase64);
-      console.log('Cloudinary upload success:', uploadResult.public_id);
-      videoUrl = playableUrl(uploadResult);
-      publicId = uploadResult.public_id;
+    await r2.getFile(key, input, MAX_BYTES);
+    try {
+      await checkCodec(input);
+    } catch {
+      return res.status(400).json({ error: 'This video is not H.264. Convert it to an H.264 MP4 and try again.' });
     }
+
+    const [overlay, video, thumb, poster] = ['overlay.png', 'video.mp4', 'thumb.jpg', 'poster.jpg'].map(n => path.join(dir, n));
+    await fs.writeFile(overlay, Buffer.from(overlayBase64.split(',')[1], 'base64'));
+
+    // faststart puts the index at the front, so playback begins before the download ends
+    await ffmpeg(['-i', input, '-map', '0:v:0', '-map', '0:a:0?', '-c:v', 'copy', '-c:a', 'aac', '-movflags', '+faststart', video]);
+    await ffmpeg(['-i', video, '-protocol_whitelist', 'file', '-i', overlay, '-filter_complex',
+      '[0:v]scale=1200:628:force_original_aspect_ratio=increase,crop=1200:628,thumbnail=60[bg];[bg][1:v]overlay=0:0',
+      '-frames:v', '1', '-q:v', '3', thumb]);
+    // Clean first frame (no play button) shown instantly while the video loads
+    await ffmpeg(['-i', video, '-vf', "scale='min(720,iw)':-2", '-frames:v', '1', '-q:v', '5', poster]);
+
+    const name = crypto.randomBytes(16).toString('hex');
+    const videoKey = `videos/${name}.mp4`;
+    await Promise.all([
+      r2.putFile(videoKey, video, 'video/mp4'),
+      r2.putFile(`videos/${name}-poster.jpg`, poster, 'image/jpeg'),
+      r2.putFile(`thumbs/${name}.jpg`, thumb, 'image/jpeg')
+    ]);
+    const videoUrl = r2.publicUrl(videoKey);
+    const thumbnailUrl = r2.publicUrl(`thumbs/${name}.jpg`);
 
     const shortId = generateShortId();
 
@@ -118,7 +106,7 @@ module.exports = async (req, res) => {
       websiteUrl: adUrl,
       videoUrl,
       thumbnailUrl,
-      publicId,
+      publicId: videoKey,
       destination: destination || 'website',
       mediaType: mediaType || 'single',
       creativeType: creativeType || 'Media',
@@ -159,49 +147,24 @@ module.exports = async (req, res) => {
       documentId: doc.id
     });
 
+    await r2.remove(key).catch(e => console.error('Cleanup failed:', e.message));
+
   } catch (error) {
     console.error('Upload error:', error.message, error.stack);
     res.status(500).json({ error: 'Upload failed' });
+  } finally {
+    if (dir) await fs.rm(dir, { recursive: true, force: true });
   }
 };
 
-// Accepts a base64 data URI or a remote http(s) URL
-function uploadVideo(source) {
-  return new Promise((resolve, reject) => {
-    cloudinary.uploader.upload(source, {
-      resource_type: 'video',
-      folder: 'bunnyhub/videos',
-      eager: [{ quality: 'auto:good', bit_rate: '2m', format: 'mp4', video_codec: 'h264' }],
-      eager_async: false
-    }, (error, result) => {
-      if (error) reject(error);
-      else resolve(result);
-    });
-  });
-}
+// "file" only: a crafted upload cannot make ffmpeg fetch URLs
+const ffmpeg = (args) => run(ffmpegPath, ['-v', 'error', '-protocol_whitelist', 'file', ...args], { timeout: 45000 });
 
-// Prefer the H.264 MP4 version so MOV/HEVC uploads also play in browsers
-const playableUrl = (result) => result.eager?.[0]?.secure_url || result.secure_url;
-
-async function makeThumbnail(videoBytes, overlayData) {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'thumb-'));
-  const [video, overlay, out] = ['video', 'overlay.png', 'thumb.jpg'].map(n => path.join(dir, n));
-  const bytes = (data) => Buffer.from(data.slice(data.indexOf(',') + 1), 'base64');
-  try {
-    await fs.writeFile(video, videoBytes);
-    await fs.writeFile(overlay, bytes(overlayData));
-    await run(ffmpegPath, [
-      '-v', 'error',
-      '-protocol_whitelist', 'file', '-i', video, // a crafted upload cannot make ffmpeg fetch URLs
-      '-protocol_whitelist', 'file', '-i', overlay,
-      // fill 1200x628, pick a representative frame from the first 60, add the overlay
-      '-filter_complex', '[0:v]scale=1200:628:force_original_aspect_ratio=increase,crop=1200:628,thumbnail=60[bg];[bg][1:v]overlay=0:0',
-      '-frames:v', '1', '-q:v', '3', out
-    ], { timeout: 30000 });
-    return await fs.readFile(out);
-  } finally {
-    await fs.rm(dir, { recursive: true, force: true });
-  }
+async function checkCodec(file) {
+  // With no output file ffmpeg exits with an error but prints the stream details
+  const info = await run(ffmpegPath, ['-hide_banner', '-protocol_whitelist', 'file', '-i', file])
+    .then(r => r.stderr, e => e.stderr);
+  if (!/Video: h264/.test(info)) throw new Error('NOT_H264');
 }
 
 function generateShortId() {

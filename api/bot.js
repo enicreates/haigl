@@ -46,6 +46,14 @@ module.exports = async (req, res) => {
     // JSON for inline script; "<" is escaped so it cannot close the script tag
     const adUrl = JSON.stringify(safeUrl(doc.websiteUrl)).replace(/</g, '\\u003c');
 
+    // R2 videos have a matching poster; older Cloudinary links do not
+    const mediaBase = String(process.env.R2_PUBLIC_URL || '').replace(/\/+$/, '');
+    const isR2 = mediaBase && String(doc.videoUrl).startsWith(mediaBase + '/videos/');
+    const poster = isR2 ? video.replace(/\.mp4$/, '-poster.jpg') : '';
+    const mediaOrigin = escapeHtml(video ? new URL(doc.videoUrl).origin : '');
+    // Served from Vercel's edge cache, so most visitors skip the database
+    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=300, stale-while-revalidate=300');
+
     // Crawlers and people get the same page: meta tags for the card, video for the visitor
     return res.status(200).send(`<!DOCTYPE html>
 <html lang="en">
@@ -68,6 +76,8 @@ module.exports = async (req, res) => {
   <meta property="og:image" content="${image}">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="628">
+  <link rel="preconnect" href="${mediaOrigin}">
+  <link rel="preload" as="image" href="${poster}" fetchpriority="high">
   <style>
     html,body{margin:0;height:100%;background:#000;font-family:-apple-system,sans-serif}
     video{width:100%;height:100%;object-fit:contain}
@@ -76,7 +86,7 @@ module.exports = async (req, res) => {
   </style>
 </head>
 <body>
-  <video id="v" src="${video}" autoplay muted playsinline controls preload="auto"></video>
+  <video id="v" src="${video}" poster="${poster}" autoplay muted playsinline controls preload="auto"></video>
   <button id="tap"><span>${cardTitle} 🔊</span></button>
   <script>
     var v = document.getElementById('v'), tap = document.getElementById('tap');
