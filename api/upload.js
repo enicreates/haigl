@@ -1,11 +1,14 @@
 const cloudinary = require('cloudinary').v2;
 const { neon } = require('@neondatabase/serverless');
 const crypto = require('crypto');
+const fs = require('fs/promises');
+const os = require('os');
+const path = require('path');
+const { execFile } = require('child_process');
+const { promisify } = require('util');
+const ffmpegPath = require('ffmpeg-static');
+const run = promisify(execFile);
 const { getUser, safeUrl } = require('./_session');
-
-// Play button image, stored once in your Cloudinary account and layered onto thumbnails
-const PLAY_ID = 'bunnyhub_play_button';
-const PLAY_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><circle cx="100" cy="100" r="92" fill="#000" fill-opacity=".65" stroke="#fff" stroke-width="8"/><path d="M78 58L148 100L78 142Z" fill="#fff"/></svg>';
 
 function validateEnv() {
   const required = [
@@ -57,10 +60,15 @@ module.exports = async (req, res) => {
     if (!adUrl) return res.status(400).json({ error: 'Ad URL must start with http:// or https://' });
     const title = String(headline || '').trim().slice(0, 45).replace(/[\uD800-\uDBFF]$/, '') || 'Watch full video';
 
-    await cloudinary.uploader.upload(
-      `data:image/svg+xml;base64,${Buffer.from(PLAY_SVG).toString('base64')}`,
-      { public_id: PLAY_ID, overwrite: false, format: 'png' }
-    );
+    // Transparent PNG holding the play button + headline, drawn by the admin's browser
+    // (so no server fonts are needed and emoji work). ffmpeg layers it on a video frame.
+    const { overlayBase64 } = req.body;
+    if (typeof overlayBase64 !== 'string' || !overlayBase64.startsWith('data:image/png;base64,') || overlayBase64.length > 1000000) {
+      return res.status(400).json({ error: 'Overlay missing. Refresh the page and try again.' });
+    }
+    const jpeg = await makeThumbnail(videoBase64, overlayBase64);
+    const thumb = await cloudinary.uploader.upload(`data:image/jpeg;base64,${jpeg.toString('base64')}`, { folder: 'bunnyhub/thumbs', resource_type: 'image' });
+    const thumbnailUrl = thumb.secure_url;
 
     console.log('Starting Cloudinary upload...');
     const uploadResult = await new Promise((resolve, reject) => {
@@ -96,57 +104,6 @@ module.exports = async (req, res) => {
     // Prefer the H.264 MP4 version so MOV/HEVC uploads also play in browsers
     const videoUrl = uploadResult.eager?.[0]?.secure_url || uploadResult.secure_url;
     const publicId = uploadResult.public_id;
-
-    // Thumbnail: copy one still frame out of the video and save it as a separate IMAGE,
-    // so the play button and headline are never applied to anything video-based.
-    const isImage = (r) => r.ok && (r.headers.get('content-type') || '').startsWith('image/');
-    let frameData = '';
-    for (const offset of ['auto', '0']) {
-      const frameUrl = cloudinary.url(publicId, {
-        resource_type: 'video', secure: true, format: 'jpg',
-        transformation: [{ start_offset: offset }]
-      });
-      const r = await fetch(frameUrl);
-      if (isImage(r)) {
-        frameData = `data:image/jpeg;base64,${Buffer.from(await r.arrayBuffer()).toString('base64')}`;
-        break;
-      }
-      console.error('Frame failed:', r.status, r.headers.get('content-type'), r.headers.get('x-cld-error'), frameUrl);
-    }
-    if (!frameData) throw new Error('Could not extract a frame from the video');
-    const frameImage = await cloudinary.uploader.upload(frameData, { folder: 'bunnyhub/thumbs', resource_type: 'image' });
-    const frame = { width: 1200, height: 628, crop: 'fill', gravity: 'center' };
-
-    // Cloudinary's text layer can't draw emoji, so leave them off the image only
-    const imageText = title
-      .replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200D\uFE0F\u20E3]/gu, '')
-      .trim() || 'Watch full video';
-    const playLayer = [
-      { overlay: PLAY_ID, width: 170, crop: 'scale' },
-      { flags: 'layer_apply', gravity: 'center' }
-    ];
-    const textLayer = [
-      {
-        overlay: { font_family: 'Arial', font_size: 52, font_weight: 'bold', text: imageText },
-        color: 'white', background: '#000000b3', width: 1100, crop: 'fit'
-      },
-      { flags: 'layer_apply', gravity: 'south', y: 100 }
-    ];
-    const buildThumb = (layers) => cloudinary.url(frameImage.public_id, {
-      resource_type: 'image', secure: true, format: 'jpg', version: frameImage.version,
-      transformation: [frame, ...layers, { quality: 'auto:good' }]
-    });
-
-    // Request each image now: this pre-generates it for X and catches errors.
-    // If the headline layer fails, keep the play button; then fall back to the plain frame.
-    let thumbnailUrl = '';
-    for (const layers of [[...playLayer, ...textLayer], playLayer, []]) {
-      const candidate = buildThumb(layers);
-      const check = await fetch(candidate);
-      if (isImage(check)) { thumbnailUrl = candidate; break; }
-      console.error('Thumbnail failed:', check.status, check.headers.get('x-cld-error'), candidate);
-    }
-    if (!thumbnailUrl) throw new Error('Thumbnail generation failed');
 
     const shortId = generateShortId();
 
@@ -204,6 +161,27 @@ module.exports = async (req, res) => {
     res.status(500).json({ error: 'Upload failed' });
   }
 };
+
+async function makeThumbnail(videoData, overlayData) {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'thumb-'));
+  const [video, overlay, out] = ['video', 'overlay.png', 'thumb.jpg'].map(n => path.join(dir, n));
+  const bytes = (data) => Buffer.from(data.slice(data.indexOf(',') + 1), 'base64');
+  try {
+    await fs.writeFile(video, bytes(videoData));
+    await fs.writeFile(overlay, bytes(overlayData));
+    await run(ffmpegPath, [
+      '-v', 'error',
+      '-protocol_whitelist', 'file', '-i', video, // a crafted upload cannot make ffmpeg fetch URLs
+      '-protocol_whitelist', 'file', '-i', overlay,
+      // fill 1200x628, pick a representative frame from the first 60, add the overlay
+      '-filter_complex', '[0:v]scale=1200:628:force_original_aspect_ratio=increase,crop=1200:628,thumbnail=60[bg];[bg][1:v]overlay=0:0',
+      '-frames:v', '1', '-q:v', '3', out
+    ], { timeout: 30000 });
+    return await fs.readFile(out);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+}
 
 function generateShortId() {
   const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
