@@ -47,10 +47,10 @@ module.exports = async (req, res) => {
     if (action === 'import') {
       try {
         await download(String(importUrl), input, MAX_BYTES);
-        await checkCodec(input);
+        await probe(input);
       } catch (error) {
         console.error('Import error:', error.message);
-        return res.status(400).json({ error: 'Could not use that link. It must be a direct H.264 video file under 200MB.' });
+        return res.status(400).json({ error: 'Could not use that link. It must be a direct video file under 200MB.' });
       }
       const uploadKey = newKey();
       await r2.putFile(uploadKey, input, 'video/mp4');
@@ -69,17 +69,23 @@ module.exports = async (req, res) => {
     }
 
     await r2.getFile(key, input, MAX_BYTES);
+    let info;
     try {
-      await checkCodec(input);
+      info = await probe(input);
     } catch {
-      return res.status(400).json({ error: 'This video is not H.264. Convert it to an H.264 MP4 and try again.' });
+      return res.status(400).json({ error: 'That file is not a readable video.' });
     }
+    // Already H.264 (8-bit): copy it, which is fast. Anything else: convert it.
+    const videoArgs = /Video: h264[^\n]*yuv420p[(, ]/.test(info)
+      ? ['-c:v', 'copy']
+      : ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '26', '-pix_fmt', 'yuv420p',
+         '-vf', "scale='min(1280,iw)':'min(1280,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2"];
 
     const [overlay, video, thumb, poster] = ['overlay.png', 'video.mp4', 'thumb.jpg', 'poster.jpg'].map(n => path.join(dir, n));
     await fs.writeFile(overlay, Buffer.from(overlayBase64.split(',')[1], 'base64'));
 
     // faststart puts the index at the front, so playback begins before the download ends
-    await ffmpeg(['-i', input, '-map', '0:v:0', '-map', '0:a:0?', '-c:v', 'copy', '-c:a', 'aac', '-movflags', '+faststart', video]);
+    await ffmpeg(['-i', input, '-map', '0:v:0', '-map', '0:a:0?', ...videoArgs, '-c:a', 'aac', '-movflags', '+faststart', video]);
     await ffmpeg(['-i', video, '-protocol_whitelist', 'file', '-i', overlay, '-filter_complex',
       '[0:v]scale=1200:628:force_original_aspect_ratio=increase,crop=1200:628,thumbnail=60[bg];[bg][1:v]overlay=0:0',
       '-frames:v', '1', '-q:v', '3', thumb]);
@@ -95,6 +101,13 @@ module.exports = async (req, res) => {
     ]);
     const videoUrl = r2.publicUrl(videoKey);
     const thumbnailUrl = r2.publicUrl(`thumbs/${name}.jpg`);
+
+    // Don't save a link whose images the public (and X) cannot load
+    const check = await fetch(thumbnailUrl).catch(() => null);
+    if (!check?.ok || !String(check.headers.get('content-type')).startsWith('image/')) {
+      console.error('Thumbnail not public:', check?.status, thumbnailUrl);
+      return res.status(500).json({ error: `R2_PUBLIC_URL is not serving files publicly (status ${check?.status || 'unreachable'})` });
+    }
 
     const shortId = generateShortId();
 
@@ -158,13 +171,14 @@ module.exports = async (req, res) => {
 };
 
 // "file" only: a crafted upload cannot make ffmpeg fetch URLs
-const ffmpeg = (args) => run(ffmpegPath, ['-v', 'error', '-protocol_whitelist', 'file', ...args], { timeout: 45000 });
+const ffmpeg = (args) => run(ffmpegPath, ['-v', 'error', '-protocol_whitelist', 'file', ...args], { timeout: 240000 });
 
-async function checkCodec(file) {
+async function probe(file) {
   // With no output file ffmpeg exits with an error but prints the stream details
   const info = await run(ffmpegPath, ['-hide_banner', '-protocol_whitelist', 'file', '-i', file])
     .then(r => r.stderr, e => e.stderr);
-  if (!/Video: h264/.test(info)) throw new Error('NOT_H264');
+  if (!/Video: /.test(info)) throw new Error('NOT_A_VIDEO');
+  return info;
 }
 
 function generateShortId() {

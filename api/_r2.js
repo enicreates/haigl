@@ -12,7 +12,11 @@ const client = new S3Client({
   responseChecksumValidation: 'WHEN_REQUIRED'
 });
 const Bucket = process.env.R2_BUCKET;
-const publicUrl = (key) => `${String(process.env.R2_PUBLIC_URL).replace(/\/+$/, '')}/${key}`;
+const publicUrl = (key) => {
+  let base = String(process.env.R2_PUBLIC_URL || '').trim().replace(/\/+$/, '');
+  if (!/^https?:\/\//i.test(base)) base = `https://${base}`; // a bare domain would give broken links
+  return `${base}/${key}`;
+};
 
 const signPut = (Key, size) => getSignedUrl(client,
   new PutObjectCommand({ Bucket, Key, ContentType: 'video/mp4', ContentLength: size }),
