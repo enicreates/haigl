@@ -55,7 +55,7 @@ module.exports = async (req, res) => {
 
     const adUrl = safeUrl(websiteUrl);
     if (!adUrl) return res.status(400).json({ error: 'Ad URL must start with http:// or https://' });
-    const title = String(headline || '').trim().slice(0, 45) || 'Watch full video';
+    const title = String(headline || '').trim().slice(0, 45).replace(/[\uD800-\uDBFF]$/, '') || 'Watch full video';
 
     await cloudinary.uploader.upload(
       `data:image/svg+xml;base64,${Buffer.from(PLAY_SVG).toString('base64')}`,
@@ -99,14 +99,18 @@ module.exports = async (req, res) => {
 
     // Thumbnail: auto-picked frame + centred play button + headline.
     // Each layer needs its own fl_layer_apply step on video-derived images.
-    const frame = { start_offset: 'auto', width: 1200, height: 628, crop: 'fill', gravity: 'auto' };
+    const frame = { start_offset: 'auto', width: 1200, height: 628, crop: 'fill', gravity: 'center' };
+    // Cloudinary's text layer can't draw emoji, so leave them off the image only
+    const imageText = title
+      .replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200D\uFE0F\u20E3]/gu, '')
+      .trim() || 'Watch full video';
     const playLayer = [
       { overlay: PLAY_ID, width: 170, crop: 'scale' },
       { flags: 'layer_apply', gravity: 'center' }
     ];
     const textLayer = [
       {
-        overlay: { font_family: 'Arial', font_size: 52, font_weight: 'bold', text: title },
+        overlay: { font_family: 'Arial', font_size: 52, font_weight: 'bold', text: imageText },
         color: 'white', background: '#000000b3', width: 1100, crop: 'fit'
       },
       { flags: 'layer_apply', gravity: 'south', y: 100 }
