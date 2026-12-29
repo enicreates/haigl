@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Bunnyhub | Home</title>
+  <title>haign | Home</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link href="https://fonts.googleapis.com/css2?family=Pacifico&family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
   <script src="https://unpkg.com/lucide@0.468.0"></script>
@@ -47,7 +47,7 @@
   <section id="view-index" class="min-h-screen flex flex-col">
     <nav class="glass sticky top-0 z-50 border-b border-gray-200/60">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-        <h1 class="font-script text-2xl text-purple-900">Bunnyhub</h1>
+        <h1 class="font-script text-2xl text-purple-900">haign</h1>
         <div class="flex items-center gap-3" id="nav-auth-buttons">
           <button id="nav-signin-btn" class="px-4 py-2 bg-white text-gray-700 font-medium rounded-xl border border-gray-200 hover:border-gray-300 hover:bg-gray-50 transition text-sm">
             Sign in
@@ -106,7 +106,7 @@
 
     <footer class="bg-white border-t border-gray-100">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-        <p class="text-sm text-gray-400">&copy; 2026 Bunnyhub. All rights reserved.</p>
+        <p class="text-sm text-gray-400">&copy; 2026 haign. All rights reserved.</p>
         <div class="flex items-center gap-4">
           <a href="#" class="text-sm text-gray-400 hover:text-gray-600 transition">Privacy</a>
           <a href="#" class="text-sm text-gray-400 hover:text-gray-600 transition">Terms</a>
@@ -119,7 +119,7 @@
   <section id="view-auth" class="hidden-view min-h-screen flex items-center justify-center p-4">
     <div class="w-full max-w-md">
       <div class="text-center mb-8 slide-up">
-        <button id="auth-home-btn" class="font-script text-5xl text-purple-900 mb-2 hover:opacity-80 transition">Bunnyhub</button>
+        <button id="auth-home-btn" class="font-script text-5xl text-purple-900 mb-2 hover:opacity-80 transition">haign</button>
       </div>
       <div class="bg-white rounded-2xl shadow-xl p-8 slide-up" style="animation-delay:0.1s">
         <h2 class="text-xl font-semibold -mb-2 text-center">Welcome back</h2>
@@ -155,7 +155,7 @@
   <section id="view-app" class="hidden-view min-h-screen">
     <header class="glass sticky top-0 z-50 border-b border-gray-200/60">
       <div class="max-w-2xl mx-auto px-4 h-16 flex items-center justify-between">
-        <button id="app-home-btn" class="font-script text-2xl text-purple-900 hover:opacity-80 transition">Bunnyhub</button>
+        <button id="app-home-btn" class="font-script text-2xl text-purple-900 hover:opacity-80 transition">haign</button>
         <div class="flex items-center gap-3">
           <div class="flex items-center gap-2">
             <span id="user-name" class="text-sm font-medium"></span>
@@ -228,11 +228,21 @@
 
         <!-- Upload Area -->
         <div class="px-4 py-2">
+          <div id="media-picker">
           <div id="upload-area" class="border-2 border-dashed border-gray-200 rounded-xl p-8 text-center hover:border-purple-300 transition cursor-pointer">
             <input type="file" id="video-input" accept="video/*" class="hidden">
             <i data-lucide="upload-cloud" class="w-8 h-8 text-gray-400 mx-auto mb-2"></i>
             <p class="text-sm text-gray-500 font-medium">Click to upload video</p>
             <p class="text-xs text-gray-400 mt-1">MP4, MOV up to 500MB</p>
+          </div>
+
+          <div class="flex items-center gap-3 my-4">
+            <div class="flex-1 h-px bg-gray-200"></div>
+            <span class="text-xs font-medium text-gray-400">OR</span>
+            <div class="flex-1 h-px bg-gray-200"></div>
+          </div>
+          <input id="video-url" type="url" placeholder="Paste a direct video link (https://...mp4)" class="w-full px-4 py-3 rounded-xl border border-gray-200 text-sm outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-100 transition">
+          <p id="video-url-status" class="text-xs text-gray-400 mt-1"></p>
           </div>
 
           <div id="file-info" class="hidden-view">
@@ -262,9 +272,9 @@
             <div>
               <div class="flex justify-between mb-1">
                 <label class="text-sm font-medium text-gray-700">Headline</label>
-                <span id="headline-count" class="text-xs text-gray-400">29</span>
+                <span id="headline-count" class="text-xs text-gray-400">24</span>
               </div>
-              <input id="headline" type="text" value="Watch full video" maxlength="45" class="w-full px-4 py-3 rounded-xl border border-gray-200 text-sm outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-100 transition">
+              <input id="headline" type="text" value="Watch full video 👇🏾" maxlength="45" class="w-full px-4 py-3 rounded-xl border border-gray-200 text-sm outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-100 transition">
             </div>
             <div>
               <label class="text-sm font-medium text-gray-700 mb-1 block">Ad URL</label>
@@ -295,7 +305,7 @@
   <section id="view-link" class="hidden-view min-h-screen bg-gray-100">
     <header class="glass sticky top-0 z-50 border-b border-gray-200/60">
       <div class="max-w-2xl mx-auto px-4 h-16 flex items-center justify-between">
-        <button id="link-home-btn" class="font-script text-2xl text-purple-900 hover:opacity-80 transition">Bunnyhub</button>
+        <button id="link-home-btn" class="font-script text-2xl text-purple-900 hover:opacity-80 transition">haign</button>
         <button id="link-back-btn" class="text-sm font-medium text-gray-600 hover:text-black transition">&larr; Back</button>
       </div>
     </header>
@@ -308,7 +318,7 @@
         <p class="text-gray-500 text-sm mb-6">Paste this on Twitter/X to show your thumbnail card</p>
 
         <div class="bg-gray-50 rounded-xl p-4 mb-6 flex items-center gap-3 border border-gray-100">
-          <code id="short-link" class="flex-1 text-sm font-mono text-purple-700 truncate">https://bunnyhub.cc/v/x7k9m2</code>
+          <code id="short-link" class="flex-1 text-sm font-mono text-purple-700 truncate">https://haign.cc/v/x7k9m2</code>
           <button id="copy-link-btn" class="px-4 py-2 bg-black text-white text-sm rounded-lg hover:bg-gray-800 transition flex items-center gap-2">
             <i data-lucide="copy" class="w-4 h-4"></i>
             <span id="copy-text">Copy</span>
@@ -334,7 +344,7 @@
               </div>
             </div>
             <div class="px-3 pb-3">
-              <p id="preview-domain" class="text-gray-500 text-xs">from bunnyhub.cc</p>
+              <p id="preview-domain" class="text-gray-500 text-xs">from haign.cc</p>
             </div>
           </div>
         </div>
@@ -371,7 +381,7 @@
           </div>
         </div>
         <div class="px-3 pb-3">
-          <p id="modal-domain" class="text-gray-500 text-xs">from bunnyhub.cc</p>
+          <p id="modal-domain" class="text-gray-500 text-xs">from haign.cc</p>
         </div>
       </div>
     </div>
@@ -404,6 +414,9 @@
     let currentUser = null;
     let uploadedVideo = null;
     let uploadedVideoBase64 = null;
+    let importedVideo = null; // { videoUrl, publicId } for a pasted link
+    let importRun = 0;        // lets a newer choice cancel an older import
+    let isImporting = false;
     let detailsOpen = true;
     let isGenerating = false;
 
@@ -411,7 +424,7 @@
     // EVENT LISTENERS SETUP (after DOM loads)
     // ========================================
     document.addEventListener('DOMContentLoaded', function() {
-      console.log('[Bunnyhub] DOM loaded, setting up...');
+      console.log('[haign] DOM loaded, setting up...');
       lucide.createIcons();
 
       // Attach all event listeners
@@ -454,6 +467,8 @@
       document.getElementById('toggle-details-btn').addEventListener('click', toggleDetails);
 
       // Text inputs
+      document.getElementById('video-url').addEventListener('change', importVideo);
+      document.getElementById('video-url').addEventListener('paste', function() { setTimeout(importVideo, 0); });
       document.getElementById('headline').addEventListener('input', updateHeadlineCount);
 
       // Action buttons
@@ -474,7 +489,7 @@
         e.stopPropagation();
       });
 
-      console.log('[Bunnyhub] All event listeners attached');
+      console.log('[haign] All event listeners attached');
     }
 
     function showDebug(msg) {
@@ -485,7 +500,7 @@
         const time = new Date().toLocaleTimeString();
         content.innerHTML += '<div><span class="text-gray-400">[' + time + ']</span> ' + msg + '</div>';
       }
-      console.log('[Bunnyhub Debug]', msg);
+      console.log('[haign Debug]', msg);
     }
 
     // CHECK EXISTING SESSION - AUTO-REDIRECT IF LOGGED IN
@@ -608,9 +623,9 @@
     }
 
     function resetForm() {
-      document.getElementById('headline').value = 'Watch full video';
+      document.getElementById('headline').value = 'Watch full video 👇🏾';
       document.getElementById('website-url').value = '';
-      document.getElementById('headline-count').textContent = '29';
+      document.getElementById('headline-count').textContent = '24';
       document.getElementById('creative-type').selectedIndex = 0;
       selectDestination('website');
       selectMediaType('single');
@@ -618,7 +633,7 @@
       detailsOpen = true;
       document.getElementById('details-panel').classList.remove('hidden-view');
       document.getElementById('details-arrow').classList.add('rotate-180');
-      console.log('[Bunnyhub] Form reset for fresh upload');
+      console.log('[haign] Form reset for fresh upload');
     }
 
     function showView(id) {
@@ -695,6 +710,7 @@
         return;
       }
 
+      removeVideo();
       uploadedVideo = file;
 
       const reader = new FileReader();
@@ -713,9 +729,46 @@
       };
       document.getElementById('file-name').textContent = file.name;
       document.getElementById('file-date').textContent = new Date().toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});
-      document.getElementById('upload-area').classList.add('hidden-view');
+      document.getElementById('media-picker').classList.add('hidden-view');
       document.getElementById('file-info').classList.remove('hidden-view');
       lucide.createIcons();
+    }
+
+    async function importVideo() {
+      const input = document.getElementById('video-url');
+      const status = document.getElementById('video-url-status');
+      const link = input.value.trim();
+      if (!/^https?:\/\//i.test(link) || isImporting) return;
+      const run = ++importRun;
+      isImporting = true;
+      status.textContent = 'Downloading video...';
+      try {
+        const response = await fetch('/api/upload', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ importUrl: link })
+        });
+        const result = await response.json();
+        if (!result.success) throw new Error(result.error || 'Download failed');
+        if (run !== importRun) return;
+        importedVideo = result;
+        const video = document.getElementById('video-preview');
+        video.onloadedmetadata = function() {
+          const mins = Math.floor(video.duration/60);
+          const secs = Math.floor(video.duration%60);
+          document.getElementById('video-duration').textContent = mins + ':' + secs.toString().padStart(2,'0');
+        };
+        video.src = result.videoUrl;
+        document.getElementById('file-name').textContent = 'Video from link';
+        document.getElementById('file-date').textContent = new Date().toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});
+        document.getElementById('media-picker').classList.add('hidden-view');
+        document.getElementById('file-info').classList.remove('hidden-view');
+        status.textContent = '';
+      } catch (error) {
+        if (run === importRun) status.textContent = 'Could not download that video. Use a direct video file link.';
+      } finally {
+        if (run === importRun) isImporting = false;
+      }
     }
 
     function removeVideo() {
@@ -723,7 +776,12 @@
       uploadedVideoBase64 = null;
       document.getElementById('video-input').value = '';
       document.getElementById('video-preview').src = '';
-      document.getElementById('upload-area').classList.remove('hidden-view');
+      document.getElementById('media-picker').classList.remove('hidden-view');
+      importRun++;
+      isImporting = false;
+      importedVideo = null;
+      document.getElementById('video-url').value = '';
+      document.getElementById('video-url-status').textContent = '';
       document.getElementById('file-info').classList.add('hidden-view');
     }
 
@@ -780,6 +838,20 @@
             });
             card.appendChild(copyBtn);
 
+            const deleteBtn = document.createElement('button');
+            deleteBtn.className = 'p-2 hover:bg-red-50 rounded-lg transition';
+            deleteBtn.setAttribute('aria-label', 'Delete link');
+            deleteBtn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>';
+            deleteBtn.addEventListener('click', async function() {
+              if (!confirm('Delete this link? Posts that use it will stop working.')) return;
+              deleteBtn.disabled = true;
+              const res = await fetch('/api/links?shortId=' + encodeURIComponent(link.shortId), { method: 'DELETE' }).catch(function() { return null; });
+              if (!res || !res.ok) { deleteBtn.disabled = false; alert('Could not delete the link.'); return; }
+              card.remove();
+              if (!list.children.length) section.classList.add('hidden-view');
+            });
+            card.appendChild(deleteBtn);
+
             list.appendChild(card);
           });
         }
@@ -814,7 +886,11 @@
 
     // GENERATE LINK: Upload to Cloudinary + Save to Neon
     async function generateLink() {
-      if(!uploadedVideo || !uploadedVideoBase64) {
+      if (isImporting) {
+        alert('The video is still downloading, please wait.');
+        return;
+      }
+      if (!importedVideo && !uploadedVideoBase64) {
         alert('Please upload a video first!');
         return;
       }
@@ -845,6 +921,8 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             videoBase64: uploadedVideoBase64,
+            videoUrl: importedVideo ? importedVideo.videoUrl : undefined,
+            publicId: importedVideo ? importedVideo.publicId : undefined,
             overlayBase64: overlayBase64,
             headline: document.getElementById('headline').value.trim(),
             websiteUrl: websiteUrl,
@@ -862,7 +940,7 @@
 
         document.getElementById('short-link').textContent = result.shortLink;
 
-        const videoUrl = URL.createObjectURL(uploadedVideo);
+        const videoUrl = importedVideo ? importedVideo.videoUrl : URL.createObjectURL(uploadedVideo);
         const pv = document.getElementById('preview-video');
         pv.src = videoUrl;
         pv.onloadedmetadata = function() {
@@ -909,8 +987,8 @@
     }
 
     function previewPost() {
-      if(!uploadedVideo) { alert('Upload a video to see preview'); return; }
-      const videoUrl = URL.createObjectURL(uploadedVideo);
+      if(!uploadedVideo && !importedVideo) { alert('Upload a video to see preview'); return; }
+      const videoUrl = importedVideo ? importedVideo.videoUrl : URL.createObjectURL(uploadedVideo);
       const mv = document.getElementById('modal-video');
       mv.src = videoUrl;
       mv.onloadedmetadata = function() {
