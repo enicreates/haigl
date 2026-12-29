@@ -76,7 +76,7 @@ module.exports = async (req, res) => {
   </style>
 </head>
 <body>
-  <video id="v" src="${video}" poster="${image}" autoplay muted playsinline controls preload="auto"></video>
+  <video id="v" src="${video}" autoplay muted playsinline controls preload="auto"></video>
   <button id="tap"><span>${cardTitle} 🔊</span></button>
   <script>
     var v = document.getElementById('v'), tap = document.getElementById('tap');

@@ -97,9 +97,26 @@ module.exports = async (req, res) => {
     const videoUrl = uploadResult.eager?.[0]?.secure_url || uploadResult.secure_url;
     const publicId = uploadResult.public_id;
 
-    // Thumbnail: auto-picked frame + centred play button + headline.
-    // Each layer needs its own fl_layer_apply step on video-derived images.
-    const frame = { start_offset: 'auto', width: 1200, height: 628, crop: 'fill', gravity: 'center' };
+    // Thumbnail: copy one still frame out of the video and save it as a separate IMAGE,
+    // so the play button and headline are never applied to anything video-based.
+    const isImage = (r) => r.ok && (r.headers.get('content-type') || '').startsWith('image/');
+    let frameData = '';
+    for (const offset of ['auto', '0']) {
+      const frameUrl = cloudinary.url(publicId, {
+        resource_type: 'video', secure: true, format: 'jpg',
+        transformation: [{ start_offset: offset }]
+      });
+      const r = await fetch(frameUrl);
+      if (isImage(r)) {
+        frameData = `data:image/jpeg;base64,${Buffer.from(await r.arrayBuffer()).toString('base64')}`;
+        break;
+      }
+      console.error('Frame failed:', r.status, r.headers.get('content-type'), r.headers.get('x-cld-error'), frameUrl);
+    }
+    if (!frameData) throw new Error('Could not extract a frame from the video');
+    const frameImage = await cloudinary.uploader.upload(frameData, { folder: 'bunnyhub/thumbs', resource_type: 'image' });
+    const frame = { width: 1200, height: 628, crop: 'fill', gravity: 'center' };
+
     // Cloudinary's text layer can't draw emoji, so leave them off the image only
     const imageText = title
       .replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200D\uFE0F\u20E3]/gu, '')
@@ -115,8 +132,8 @@ module.exports = async (req, res) => {
       },
       { flags: 'layer_apply', gravity: 'south', y: 100 }
     ];
-    const buildThumb = (layers) => cloudinary.url(publicId, {
-      resource_type: 'video', secure: true, format: 'jpg',
+    const buildThumb = (layers) => cloudinary.url(frameImage.public_id, {
+      resource_type: 'image', secure: true, format: 'jpg', version: frameImage.version,
       transformation: [frame, ...layers, { quality: 'auto:good' }]
     });
 
@@ -126,7 +143,7 @@ module.exports = async (req, res) => {
     for (const layers of [[...playLayer, ...textLayer], playLayer, []]) {
       const candidate = buildThumb(layers);
       const check = await fetch(candidate);
-      if (check.ok) { thumbnailUrl = candidate; break; }
+      if (isImage(check)) { thumbnailUrl = candidate; break; }
       console.error('Thumbnail failed:', check.status, check.headers.get('x-cld-error'), candidate);
     }
     if (!thumbnailUrl) throw new Error('Thumbnail generation failed');
